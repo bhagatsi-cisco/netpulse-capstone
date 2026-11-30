@@ -1,10 +1,10 @@
 # NetPulse network monitoring API
 
-A small layered FastAPI application for registering network devices and recording an alert when a device changes from online to offline. This is an architecture exercise only: it does not contact devices and does not use a database. Device and alert data are held in memory and reset when the server restarts.
+A small layered FastAPI application for registering network devices and recording an alert when a device changes from online to offline. This is an architecture exercise: probes are simulated and do not contact devices. SQLite stores devices and alerts in `netpulse.db` in the current working directory, so run commands from the project root. Data survives server restarts.
 
 ## Setup
 
-Hands-on 2 requires Python 3.11 or newer. From this project directory, create
+Hands-on 3 requires Python 3.11 or newer. From this project directory, create
 and activate a virtual environment (replace `python3.12` with your installed
 Python 3.11+ command if needed):
 
@@ -15,8 +15,9 @@ python -m pip install -r requirements.txt
 ```
 
 On Windows PowerShell, activate with `.venv-hands-on2\Scripts\Activate.ps1`.
-If this environment already exists and dependencies are installed, just
-activate it; there is no need to create it or install packages again.
+If the environment already exists, just activate it and install or update
+the dependencies with `python -m pip install -r requirements.txt`. SQLite is
+included with Python; no separate database server is needed.
 
 ## Run
 
@@ -25,6 +26,8 @@ python -m uvicorn app.main:app --reload
 ```
 
 Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for Swagger UI or [http://127.0.0.1:8000/openapi.json](http://127.0.0.1:8000/openapi.json) for the generated API contract. Stop the server with Ctrl+C.
+On startup the app creates the tables and `netpulse.db` if they do not
+already exist. The database is ignored by Git; do not submit it.
 
 ## Test
 
@@ -34,21 +37,29 @@ From the project directory, with the virtual environment active:
 python -m pytest -q
 ```
 
-Each service test creates a fresh in-memory repository, so it does not need a running server.
+Tests do not need a running server. The original service tests use fresh
+in-memory repositories; SQLite tests use isolated temporary files and do not
+modify the live `netpulse.db`.
 
 Run the independent I/O demonstration from the project directory:
 
 ```bash
 python -m examples.async_probe_demo
+python -m examples.sqlite_crud_demo
 ```
 
 It prints three simulated results for both sequential and concurrent waits.
 The concurrent run normally takes about 0.2 seconds versus 0.6 seconds for
 the sequential run; actual timings vary.
+The CRUD demo uses its own temporary database to demonstrate create, read,
+update and delete. There is no public delete endpoint, and the demo never
+deletes application data.
 
 ## Try the full workflow in Swagger
 
-1. Restart the server for a clean in-memory state.
+1. The exact counts below assume an empty database. Existing records persist:
+   use fresh IDs and adjust the expected counts if you already have data. Do
+   not delete the database unless you know its contents are disposable.
 2. In `POST /devices`, register:
 
    ```json
@@ -93,8 +104,9 @@ the sequential run; actual timings vary.
     `GET /devices/{device_id}` or the probe with an unknown ID for `404`,
     and an invalid status such as `"unknown"` in a PATCH for `422`.
 
-All data resets on server restart. Restart Uvicorn, then run `GET /devices`
-and `GET /alerts`: both should return empty lists.
+Restart Uvicorn, then run `GET /devices` and `GET /alerts`: the saved devices
+and alert should still be present. Repeated walkthroughs with the same IDs
+produce `409 Conflict` rather than creating duplicate devices.
 
 `GET /health` should return `{"status":"ok"}`. Invalid device input (for example, a non-IPv4 address or an unsupported device type) returns `422 Unprocessable Entity`; a missing device returns `404 Not Found`.
 
@@ -102,9 +114,18 @@ and `GET /alerts`: both should return empty lists.
 
 - **Routes** (`app/routes/devices.py`) define the HTTP endpoints; centralized handlers in `app/main.py` translate service errors into HTTP status codes.
 - **Service** (`app/services/device_service.py`) applies registration, not-found, and online-to-offline transition rules without depending on FastAPI.
-- **Repository** (`app/repositories/device_repository.py`) owns the in-memory dictionaries and lists and returns copies of stored models. The `DeviceRepository` protocol in `app/repositories/contracts.py` describes its operations.
+- **Repository** (`app/repositories/sqlalchemy_device_repository.py`) maps the `DeviceRepository` protocol in `app/repositories/contracts.py` to SQLite rows. The original in-memory implementation remains available for isolated tests.
+- **Database** (`app/db/database.py` and `app/db/models.py`) defines the tables and gives each request a session. The session commits once on success or rolls back on failure, so an offline status update and its alert are saved together.
 - **Events** (`app/events.py`) creates the timestamped offline alert and stores it through the repository interface.
 - **Models** (`app/models.py`) validate request/response data, including IPv4 addresses and allowed device/status values.
 - **Probe** (`app/services/probe.py`) demonstrates asynchronous waiting; it never contacts a network device.
 
-The application is a modular monolith: the layers are separate modules, but the API is run and deployed as one application. FastAPI builds `/openapi.json` from registered routes, their response metadata, and the Pydantic request/response models; Swagger UI at `/docs` renders that contract. A later database repository can implement the same repository operations and be supplied to `DeviceService`, leaving its business rules independent of the storage choice.
+The application is a modular monolith: the layers are separate modules, but the API is run and deployed as one application. FastAPI builds `/openapi.json` from registered routes, their response metadata, and the Pydantic request/response models; Swagger UI at `/docs` renders that contract.
+
+## Python runtime
+
+Uvicorn is an ASGI server and FastAPI is the ASGI application it serves. ASGI
+supports asynchronous endpoints, such as the simulated probe, while WSGI is
+the older synchronous interface. The probe's synchronous database lookup is
+run in a worker thread before the asynchronous wait, so it does not block the
+event loop.

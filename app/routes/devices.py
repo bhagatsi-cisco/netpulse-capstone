@@ -1,7 +1,9 @@
-from typing import List
+from typing import Annotated, List
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
+from starlette.concurrency import run_in_threadpool
 
+from app.dependencies import get_device_service
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -10,12 +12,16 @@ from app.models import (
     ProbeResponse,
     StatusUpdate,
 )
-from app.repositories.contracts import DeviceRepository
 from app.services.device_service import DeviceService
 from app.services.probe import ProbeResult, simulate_device_probe
 
 
-def create_devices_router(service: DeviceService) -> APIRouter:
+ServiceDependency = Annotated[
+    DeviceService, Depends(get_device_service, scope="function")
+]
+
+
+def create_devices_router() -> APIRouter:
     router = APIRouter()
 
     @router.post(
@@ -28,15 +34,15 @@ def create_devices_router(service: DeviceService) -> APIRouter:
             }
         },
     )
-    def register_device(device: DeviceCreate) -> DeviceResponse:
+    def register_device(device: DeviceCreate, service: ServiceDependency) -> DeviceResponse:
         return service.register(device)
 
     @router.get("/devices", response_model=List[DeviceResponse])
-    def list_devices() -> List[DeviceResponse]:
+    def list_devices(service: ServiceDependency) -> List[DeviceResponse]:
         return service.list()
 
     @router.get("/devices/summary", response_model=DeviceSummary)
-    def get_device_summary() -> DeviceSummary:
+    def get_device_summary(service: ServiceDependency) -> DeviceSummary:
         return service.get_device_summary()
 
     @router.get(
@@ -46,7 +52,7 @@ def create_devices_router(service: DeviceService) -> APIRouter:
             status.HTTP_404_NOT_FOUND: {"description": "Device not found."}
         },
     )
-    def get_device(device_id: str) -> DeviceResponse:
+    def get_device(device_id: str, service: ServiceDependency) -> DeviceResponse:
         return service.get(device_id)
 
     @router.get(
@@ -56,8 +62,8 @@ def create_devices_router(service: DeviceService) -> APIRouter:
             status.HTTP_404_NOT_FOUND: {"description": "Device not found."}
         },
     )
-    async def probe_device(device_id: str) -> ProbeResult:
-        service.get(device_id)
+    async def probe_device(device_id: str, service: ServiceDependency) -> ProbeResult:
+        await run_in_threadpool(service.get, device_id)
         return await simulate_device_probe(device_id)
 
     @router.patch(
@@ -68,16 +74,12 @@ def create_devices_router(service: DeviceService) -> APIRouter:
         },
     )
     def update_device_status(
-        device_id: str, update: StatusUpdate
+        device_id: str, update: StatusUpdate, service: ServiceDependency
     ) -> DeviceResponse:
         return service.update_status(device_id, update.status)
 
     @router.get("/alerts", response_model=List[AlertResponse])
-    def list_alerts() -> List[AlertResponse]:
+    def list_alerts(service: ServiceDependency) -> List[AlertResponse]:
         return service.list_alerts()
 
     return router
-
-
-def build_devices_router(repository: DeviceRepository) -> APIRouter:
-    return create_devices_router(DeviceService(repository))

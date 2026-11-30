@@ -3,3 +3,7 @@
 __pycache__/
 .pytest_cache/
 *.py[cod]
+netpulse.db
+netpulse.db-journal
+netpulse.db-shm
+netpulse.db-wal
