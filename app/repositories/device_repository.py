@@ -1,22 +1,6 @@
-from typing import Dict, List, Optional, Protocol
+from typing import Dict, List, Optional
 
 from app.models import AlertResponse, DeviceCreate, DeviceResponse, DeviceStatus
-
-
-class DeviceRepository(Protocol):
-    def add_device(self, device: DeviceCreate) -> DeviceResponse: ...
-
-    def list_devices(self) -> List[DeviceResponse]: ...
-
-    def get_device(self, device_id: str) -> Optional[DeviceResponse]: ...
-
-    def update_status(
-        self, device_id: str, status: DeviceStatus
-    ) -> Optional[DeviceResponse]: ...
-
-    def save_alert(self, alert: AlertResponse) -> AlertResponse: ...
-
-    def list_alerts(self) -> List[AlertResponse]: ...
 
 
 class InMemoryDeviceRepository:

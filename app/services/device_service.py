@@ -1,8 +1,14 @@
 from typing import List
 
 from app.events import create_offline_alert
-from app.models import AlertResponse, DeviceCreate, DeviceResponse, DeviceStatus
-from app.repositories.device_repository import DeviceRepository
+from app.models import (
+    AlertResponse,
+    DeviceCreate,
+    DeviceResponse,
+    DeviceStatus,
+    DeviceSummary,
+)
+from app.repositories.contracts import DeviceRepository
 
 
 class DeviceAlreadyExistsError(Exception):
@@ -24,6 +30,15 @@ class DeviceService:
 
     def list(self) -> List[DeviceResponse]:
         return self._repository.list_devices()
+
+    def get_device_summary(self) -> DeviceSummary:
+        devices = self._repository.list_devices()
+        return DeviceSummary(
+            total_devices=len(devices),
+            online_count=sum(device.status == "online" for device in devices),
+            offline_count=sum(device.status == "offline" for device in devices),
+            device_types=sorted({device.device_type for device in devices}),
+        )
 
     def get(self, device_id: str) -> DeviceResponse:
         device = self._repository.get_device(device_id)

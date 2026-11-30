@@ -1,6 +1,6 @@
 from datetime import datetime
 from ipaddress import IPv4Address
-from typing import Literal
+from typing import List, Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -45,6 +45,19 @@ class StatusUpdate(BaseModel):
     )
 
     status: DeviceStatus
+
+
+class DeviceSummary(BaseModel):
+    total_devices: int
+    online_count: int
+    offline_count: int
+    device_types: List[DeviceType]
+
+
+class ProbeResponse(BaseModel):
+    device_id: str
+    reachable: bool
+    simulated: bool
 
 
 class AlertResponse(BaseModel):
