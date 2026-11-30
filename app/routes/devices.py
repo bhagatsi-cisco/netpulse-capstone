@@ -2,8 +2,10 @@ from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, status
 from starlette.concurrency import run_in_threadpool
+import structlog
 
 from app.dependencies import get_device_service
+from app.logging_config import safe_device_fields
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -19,6 +21,7 @@ from app.services.probe import ProbeResult, simulate_device_probe
 ServiceDependency = Annotated[
     DeviceService, Depends(get_device_service, scope="function")
 ]
+logger = structlog.get_logger("netpulse")
 
 
 def create_devices_router() -> APIRouter:
@@ -35,6 +38,10 @@ def create_devices_router() -> APIRouter:
         },
     )
     def register_device(device: DeviceCreate, service: ServiceDependency) -> DeviceResponse:
+        logger.info(
+            "device_registration_requested",
+            **safe_device_fields(device.device_id),
+        )
         return service.register(device)
 
     @router.get("/devices", response_model=List[DeviceResponse])

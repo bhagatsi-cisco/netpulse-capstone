@@ -122,6 +122,49 @@ produce `409 Conflict` rather than creating duplicate devices.
 
 The application is a modular monolith: the layers are separate modules, but the API is run and deployed as one application. FastAPI builds `/openapi.json` from registered routes, their response metadata, and the Pydantic request/response models; Swagger UI at `/docs` renders that contract.
 
+## Structured logging and request tracing
+
+Application events are emitted as one JSON object per line. Each HTTP response
+includes an `X-Request-ID`: a safe incoming value of 1-64 ASCII letters, digits,
+underscores or hyphens is reused; missing or invalid values are replaced with a
+generated ID. The same `request_id` is attached to route, service, alert,
+error and `request_completed` events through logging context.
+
+Example application event:
+
+```json
+{"event":"device_status_changed","level":"info","timestamp":"2026-11-30T12:00:00Z","request_id":"lab-trace-401","device_id":"RTR-401","status":"offline"}
+```
+
+`request_id` correlates all events from one HTTP request; `device_id` identifies
+the network device involved. INFO records meaningful workflow events, WARNING
+records handled 404/409 domain errors, and ERROR records unexpected failures
+with exception type and stack frames. Completion records include the route
+template, HTTP status and duration in milliseconds, without query strings.
+
+Never log request bodies, credentials, tokens, personal data or whole exception
+messages. The exact-key redaction processor masks top-level fields named
+`password`, `token`, `api_key`, `authorization` or `secret`, regardless of case.
+This is a last-resort safety net, not permission to log sensitive or nested
+structures; callers must keep explicit log fields safe.
+
+The API uses synchronous SQLAlchemy sessions inside FastAPI's ASGI application.
+FastAPI runs synchronous route and dependency work in its worker thread pool;
+this keeps blocking database calls off the event loop, with the trade-off of
+thread-pool capacity and synchronous I/O rather than end-to-end async database
+access. The probe remains simulated and asynchronous.
+
+Run the API and inspect `/docs` as described above. To verify a supplied request
+ID and response header, use:
+
+```bash
+curl -i http://127.0.0.1:8000/health -H 'X-Request-ID: lab-trace-401'
+```
+
+Search the server console for `lab-trace-401` to follow the JSON events for
+that request. Uvicorn startup and access logs remain plain text; application
+events are JSON.
+
 ## Python runtime
 
 Uvicorn is an ASGI server and FastAPI is the ASGI application it serves. ASGI

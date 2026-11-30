@@ -1,6 +1,9 @@
 from typing import List
 
+import structlog
+
 from app.events import create_offline_alert
+from app.logging_config import safe_device_fields
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -9,6 +12,9 @@ from app.models import (
     DeviceSummary,
 )
 from app.repositories.contracts import DeviceRepository
+
+
+logger = structlog.get_logger("netpulse")
 
 
 class DeviceAlreadyExistsError(Exception):
@@ -26,7 +32,12 @@ class DeviceService:
     def register(self, device: DeviceCreate) -> DeviceResponse:
         if self._repository.get_device(device.device_id) is not None:
             raise DeviceAlreadyExistsError(device.device_id)
-        return self._repository.add_device(device)
+        registered_device = self._repository.add_device(device)
+        logger.info(
+            "device_registered",
+            **safe_device_fields(device.device_id),
+        )
+        return registered_device
 
     def list(self) -> List[DeviceResponse]:
         return self._repository.list_devices()
@@ -57,9 +68,15 @@ class DeviceService:
         if updated_device is None:
             raise DeviceNotFoundError(device_id)
 
-        if device.status == "online" and status == "offline":
-            create_offline_alert(self._repository, device_id)
+        if device.status != status:
+            if device.status == "online" and status == "offline":
+                create_offline_alert(self._repository, device_id)
 
+            logger.info(
+                "device_status_changed",
+                **safe_device_fields(device_id),
+                status=status,
+            )
         return updated_device
 
     def list_alerts(self) -> List[AlertResponse]:
