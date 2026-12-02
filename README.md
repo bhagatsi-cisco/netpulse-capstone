@@ -165,6 +165,81 @@ Search the server console for `lab-trace-401` to follow the JSON events for
 that request. Uvicorn startup and access logs remain plain text; application
 events are JSON.
 
+## Device list filters and demo data
+
+`GET /devices` keeps its JSON-list response and supports optional `status`,
+`device_type`, and case-insensitive `search` filters. Search matches device IDs
+and names. Results are ordered by `device_id` before pagination. Without
+`limit` or `offset`, all matches are returned; `limit` must be 1-100 and
+`offset` must be non-negative. Supplying an offset without a limit uses the
+default page size of 20.
+
+```text
+GET /devices?status=offline
+GET /devices?device_type=router
+GET /devices?search=Cisco
+GET /devices?limit=5&offset=5
+```
+
+Invalid pagination values return `422`. To add the 15 repeatable Hands-on 5
+demo records, run this from the project root:
+
+```bash
+python scripts/seed_devices.py
+```
+
+The script uses deterministic `DEMO-` device IDs and skips a row if its ID,
+name, or IP address is already present. It never replaces existing records; a
+second run inserts zero devices and reports all existing demo rows as skipped.
+
+## React dashboard
+
+The React + TypeScript + Vite dashboard is in `frontend/` inside this repository.
+It fetches `/devices` on page load and displays total, online and offline counts
+plus the inventory table. Loading, empty and error states are included. There
+are no UI search/filter controls or registration forms in Hands-on 5.
+
+Start FastAPI from the project root in one terminal:
+
+```bash
+source .venv-hands-on2/bin/activate
+python -m uvicorn app.main:app --reload
+```
+
+In another terminal, from the same project root:
+
+```bash
+cd frontend
+npm install
+npm run build
+npm run dev
+```
+
+Open the URL printed by Vite, normally `http://127.0.0.1:5173/`. Its `/devices`
+proxy forwards requests to FastAPI at `http://127.0.0.1:8000`, preserving the
+existing endpoint and request-ID headers without needing CORS changes.
+
+If another application occupies port 8000, start FastAPI with `--port 8001`
+and start Vite with the matching target:
+
+```bash
+NETPULSE_API_TARGET=http://127.0.0.1:8001 npm run dev
+```
+
+On PowerShell use `$env:NETPULSE_API_TARGET="http://127.0.0.1:8001"` before
+`npm run dev`. Vite automatically selects another port if 5173 is occupied.
+Use the URLs printed by both servers. `NETPULSE_API_TARGET` is a server-only
+proxy setting, not a credential. The proxy is for development; a production
+host must forward `/devices` to FastAPI separately.
+
+Commit `frontend/` source, configuration and `package-lock.json` with the
+backend. `node_modules/`, `dist/`, virtual environments, `.env` files and the
+local SQLite database are intentionally ignored. After cloning, install the
+Python and npm dependencies and run the seed script to recreate demo data;
+the application source never contains a hardcoded inventory response.
+
+See `evidence/hands-on-5/README.md` for the verified lab results and screenshots.
+
 ## Python runtime
 
 Uvicorn is an ASGI server and FastAPI is the ASGI application it serves. ASGI

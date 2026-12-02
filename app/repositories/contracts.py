@@ -1,12 +1,25 @@
 from typing import List, Optional, Protocol
 
-from app.models import AlertResponse, DeviceCreate, DeviceResponse, DeviceStatus
+from app.models import (
+    AlertResponse,
+    DeviceCreate,
+    DeviceResponse,
+    DeviceStatus,
+    DeviceType,
+)
 
 
 class DeviceRepository(Protocol):
     def add_device(self, device: DeviceCreate) -> DeviceResponse: ...
 
-    def list_devices(self) -> List[DeviceResponse]: ...
+    def list_devices(
+        self,
+        status: Optional[DeviceStatus] = None,
+        device_type: Optional[DeviceType] = None,
+        search: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
+    ) -> List[DeviceResponse]: ...
 
     def get_device(self, device_id: str) -> Optional[DeviceResponse]: ...
 

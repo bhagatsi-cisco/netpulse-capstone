@@ -1,6 +1,6 @@
 from typing import Annotated, List
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from starlette.concurrency import run_in_threadpool
 import structlog
 
@@ -13,6 +13,8 @@ from app.models import (
     DeviceSummary,
     ProbeResponse,
     StatusUpdate,
+    DeviceStatus,
+    DeviceType,
 )
 from app.services.device_service import DeviceService
 from app.services.probe import ProbeResult, simulate_device_probe
@@ -22,6 +24,7 @@ ServiceDependency = Annotated[
     DeviceService, Depends(get_device_service, scope="function")
 ]
 logger = structlog.get_logger("netpulse")
+DEFAULT_PAGE_SIZE = 20
 
 
 def create_devices_router() -> APIRouter:
@@ -45,8 +48,24 @@ def create_devices_router() -> APIRouter:
         return service.register(device)
 
     @router.get("/devices", response_model=List[DeviceResponse])
-    def list_devices(service: ServiceDependency) -> List[DeviceResponse]:
-        return service.list()
+    def list_devices(
+        service: ServiceDependency,
+        status: DeviceStatus | None = None,
+        device_type: DeviceType | None = None,
+        search: str | None = None,
+        limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+        offset: Annotated[int | None, Query(ge=0)] = None,
+    ) -> List[DeviceResponse]:
+        effective_limit = (
+            DEFAULT_PAGE_SIZE if offset is not None and limit is None else limit
+        )
+        return service.list(
+            status=status,
+            device_type=device_type,
+            search=search,
+            limit=effective_limit,
+            offset=offset or 0,
+        )
 
     @router.get("/devices/summary", response_model=DeviceSummary)
     def get_device_summary(service: ServiceDependency) -> DeviceSummary:

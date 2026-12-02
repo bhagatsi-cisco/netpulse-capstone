@@ -1,11 +1,17 @@
 from datetime import timezone
 from typing import List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models import AlertRow, DeviceRow
-from app.models import AlertResponse, DeviceCreate, DeviceResponse, DeviceStatus
+from app.models import (
+    AlertResponse,
+    DeviceCreate,
+    DeviceResponse,
+    DeviceStatus,
+    DeviceType,
+)
 
 
 class SQLAlchemyDeviceRepository:
@@ -23,8 +29,33 @@ class SQLAlchemyDeviceRepository:
         self._session.add(row)
         return DeviceResponse.model_validate(row, from_attributes=True)
 
-    def list_devices(self) -> List[DeviceResponse]:
-        rows = self._session.scalars(select(DeviceRow)).all()
+    def list_devices(
+        self,
+        status: Optional[DeviceStatus] = None,
+        device_type: Optional[DeviceType] = None,
+        search: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
+    ) -> List[DeviceResponse]:
+        statement = select(DeviceRow)
+        if status is not None:
+            statement = statement.where(DeviceRow.status == status)
+        if device_type is not None:
+            statement = statement.where(DeviceRow.device_type == device_type)
+        if search:
+            pattern = f"%{search}%"
+            statement = statement.where(
+                or_(
+                    DeviceRow.name.ilike(pattern),
+                    DeviceRow.device_id.ilike(pattern),
+                )
+            )
+        statement = statement.order_by(DeviceRow.device_id.asc())
+        if offset:
+            statement = statement.offset(offset)
+        if limit is not None:
+            statement = statement.limit(limit)
+        rows = self._session.scalars(statement).all()
         return [DeviceResponse.model_validate(row, from_attributes=True) for row in rows]
 
     def get_device(self, device_id: str) -> Optional[DeviceResponse]:
