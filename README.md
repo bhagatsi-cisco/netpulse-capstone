@@ -197,7 +197,8 @@ second run inserts zero devices and reports all existing demo rows as skipped.
 The React + TypeScript + Vite dashboard is in `frontend/` inside this repository.
 It fetches `/devices` on page load and displays total, online and offline counts
 plus the inventory table. Loading, empty and error states are included. There
-are no UI search/filter controls or registration forms in Hands-on 5.
+is now an Add Device dialog and server-backed search/status/type filtering from
+Hands-on 6. Pagination controls and status editing are not included.
 
 Start FastAPI from the project root in one terminal:
 
@@ -239,6 +240,34 @@ Python and npm dependencies and run the seed script to recreate demo data;
 the application source never contains a hardcoded inventory response.
 
 See `evidence/hands-on-5/README.md` for the verified lab results and screenshots.
+
+## Device management walkthrough
+
+1. Select **Add Device**. Enter a non-blank device ID and name, select Router,
+   Switch or Server, and enter an IPv4 address. Initial status defaults to
+   Online; Offline is also supported by the existing creation schema.
+2. Submit the form. It sends `POST /devices` through the Vite proxy. On success,
+   the form closes, feedback appears, and both full-inventory counts and the
+   currently filtered inventory are refreshed. If the new device does not
+   match active filters, use **Clear Filters** to see it.
+3. Duplicate IDs return `409`; invalid input returns `422`. The dialog keeps
+   entered values on errors and disables its controls while submitting.
+4. Search names or device IDs using the backend's case-insensitive matching.
+   IP-address search is not part of the current backend contract. Search is
+   debounced by 250 ms; superseded requests are cancelled.
+5. Choose Status and Device Type filters independently or combine them with
+   search. Clear Filters resets all three controls. Empty results are explicit.
+6. Total, Online and Offline cards always describe the full inventory, never
+   just the filtered table. Refresh the browser to confirm SQLite persistence.
+
+The backend requires `device_id`, `name`, `device_type`, and `ip_address`;
+`status` defaults to `online`. IDs are strings supplied by the caller, including
+UUID-style values. Required names and IDs cannot be empty or whitespace-only.
+Existing identifiers are not rewritten. The only Hands-on 6 backend fix was
+this missing required-field validation; endpoints and database schema remain
+unchanged.
+
+See `evidence/hands-on-6/README.md` for verification results and screenshots.
 
 ## Python runtime
 

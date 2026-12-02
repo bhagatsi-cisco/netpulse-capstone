@@ -1,58 +1,73 @@
 import { useEffect, useState } from 'react';
-import { Activity, CircleCheck, CircleAlert, Network, Router, Server, Workflow } from 'lucide-react';
-
-type Device = {
-  device_id: string;
-  name: string;
-  device_type: 'router' | 'switch' | 'server';
-  ip_address: string;
-  status: 'online' | 'offline';
-};
+import { Activity, CircleCheck, CircleAlert, Network, Router, Server, Workflow, Plus, Search, X } from 'lucide-react';
+import { AddDeviceDialog } from './AddDeviceDialog';
+import { getDevices } from './api/devices';
+import type { Device } from './api/devices';
 
 type InventoryState =
   | { status: 'loading' }
   | { status: 'ready'; devices: Device[] }
   | { status: 'error' };
 
-function isDevice(value: unknown): value is Device {
-  if (typeof value !== 'object' || value === null) return false;
-  const device = value as Record<string, unknown>;
-  return typeof device.device_id === 'string'
-    && typeof device.name === 'string'
-    && typeof device.ip_address === 'string'
-    && ['router', 'switch', 'server'].includes(String(device.device_type))
-    && ['online', 'offline'].includes(String(device.status));
-}
-
 const typeIcons = { router: Router, switch: Workflow, server: Server };
 
 export function App() {
   const [inventory, setInventory] = useState<InventoryState>({ status: 'loading' });
+  const [fullInventory, setFullInventory] = useState<InventoryState>({ status: 'loading' });
+  const [registrationOpen, setRegistrationOpen] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<Device['status'] | ''>('');
+  const [typeFilter, setTypeFilter] = useState<Device['device_type'] | ''>('');
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(timeout);
+  }, [search]);
 
   useEffect(() => {
     const controller = new AbortController();
+    setFullInventory({ status: 'loading' });
     async function loadInventory() {
       try {
-        const response = await fetch('/devices', { signal: controller.signal });
-        if (!response.ok) throw new Error('Device request failed');
-        const data: unknown = await response.json();
-        if (!Array.isArray(data) || !data.every(isDevice)) {
-          throw new Error('Invalid device response');
-        }
+        const data = await getDevices(controller.signal);
+        if (!controller.signal.aborted) setFullInventory({ status: 'ready', devices: data });
+      } catch {
+        if (!controller.signal.aborted) setFullInventory({ status: 'error' });
+      }
+    }
+    void loadInventory();
+    return () => controller.abort();
+  }, [revision]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setInventory({ status: 'loading' });
+    async function loadFilteredInventory() {
+      try {
+        const data = await getDevices(controller.signal, {
+          search: debouncedSearch,
+          status: statusFilter,
+          device_type: typeFilter,
+        });
         if (!controller.signal.aborted) setInventory({ status: 'ready', devices: data });
       } catch {
         if (!controller.signal.aborted) setInventory({ status: 'error' });
       }
     }
-    void loadInventory();
+    void loadFilteredInventory();
     return () => controller.abort();
-  }, []);
+  }, [debouncedSearch, statusFilter, typeFilter, revision]);
 
   const devices = inventory.status === 'ready' ? inventory.devices : [];
-  const online = devices.filter((device) => device.status === 'online').length;
-  const offline = devices.filter((device) => device.status === 'offline').length;
+  const allDevices = fullInventory.status === 'ready' ? fullInventory.devices : [];
+  const online = allDevices.filter((device) => device.status === 'online').length;
+  const offline = allDevices.filter((device) => device.status === 'offline').length;
+  const filtersActive = Boolean(search.trim() || statusFilter || typeFilter);
   const metrics = [
-    { label: 'Total Devices', count: devices.length, Icon: Network, tone: 'total' },
+    { label: 'Total Devices', count: allDevices.length, Icon: Network, tone: 'total' },
     { label: 'Online Devices', count: online, Icon: CircleCheck, tone: 'online' },
     { label: 'Offline Devices', count: offline, Icon: CircleAlert, tone: 'offline' },
   ];
@@ -68,27 +83,51 @@ export function App() {
       <main aria-busy={inventory.status === 'loading'}>
         <div className="page-heading">
           <div><p className="eyebrow">NETWORK / INVENTORY</p><h1>Device Overview</h1></div>
-          <span className="inventory-label"><Network size={16} aria-hidden="true" />Device Inventory</span>
+          <button type="button" className="primary-button" onClick={() => setRegistrationOpen(true)}><Plus size={16} aria-hidden="true" />Add Device</button>
         </div>
+        {notice && <p className="success-notice" role="status"><CircleCheck size={17} aria-hidden="true" />{notice}</p>}
         <section className="metrics" aria-label="Device summary">
           {metrics.map(({ label, count, Icon, tone }) => (
             <article className={`metric ${tone}`} key={label}>
               <div className="metric-label"><h2>{label}</h2><Icon size={20} aria-hidden="true" /></div>
-              <p className="metric-count">{inventory.status === 'ready' ? count : '--'}</p>
+              <p className="metric-count">{fullInventory.status === 'ready' ? count : '--'}</p>
             </article>
           ))}
         </section>
+        {fullInventory.status === 'error' && <p className="form-error" role="alert">Full inventory counts are unavailable.</p>}
         <section className="inventory" aria-labelledby="inventory-title">
           <div className="inventory-heading">
             <h2 id="inventory-title">Device Inventory</h2>
-            {inventory.status === 'ready' && <span>{devices.length} devices</span>}
+            {inventory.status === 'ready' && <span>{devices.length} {filtersActive ? 'matching devices' : 'devices'}</span>}
+          </div>
+          <div className="inventory-toolbar">
+            <div className="search-field">
+              <label className="sr-only" htmlFor="device-search">Search devices</label>
+              <Search size={17} aria-hidden="true" />
+              <input id="device-search" type="search" placeholder="Search devices" value={search} onChange={(event) => setSearch(event.target.value)} />
+            </div>
+            <div className="filter-field">
+              <label htmlFor="status-filter">Status</label>
+              <select id="status-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as Device['status'] | '')}>
+                <option value="">All</option><option value="online">Online</option><option value="offline">Offline</option>
+              </select>
+            </div>
+            <div className="filter-field">
+              <label htmlFor="type-filter">Device Type</label>
+              <select id="type-filter" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value as Device['device_type'] | '')}>
+                <option value="">All</option><option value="router">Router</option><option value="switch">Switch</option><option value="server">Server</option>
+              </select>
+            </div>
+            <button type="button" className="secondary-button clear-filters" disabled={!filtersActive} onClick={() => {
+              setSearch(''); setDebouncedSearch(''); setStatusFilter(''); setTypeFilter('');
+            }}><X size={16} aria-hidden="true" />Clear Filters</button>
           </div>
           {inventory.status === 'loading' && <p className="state-message" role="status">Loading device inventory...</p>}
           {inventory.status === 'error' && (
             <p className="state-message error" role="alert">Device inventory is unavailable. Please try again later.</p>
           )}
           {inventory.status === 'ready' && devices.length === 0 && (
-            <p className="state-message" role="status">No devices found.</p>
+            <p className="state-message" role="status">{filtersActive ? 'No devices match these filters.' : 'No devices found.'}</p>
           )}
           {inventory.status === 'ready' && devices.length > 0 && (
             <div className="table-scroll" tabIndex={0} role="region" aria-label="Device inventory table">
@@ -114,6 +153,11 @@ export function App() {
           )}
         </section>
       </main>
+      {registrationOpen && <AddDeviceDialog onClose={() => setRegistrationOpen(false)} onRegistered={(device) => {
+        setRegistrationOpen(false);
+        setNotice(`${device.name} was registered successfully.`);
+        setRevision((current) => current + 1);
+      }} />}
       <footer>NetPulse<span>Device Inventory</span></footer>
     </div>
   );
