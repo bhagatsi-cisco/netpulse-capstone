@@ -2,6 +2,15 @@
 
 A small layered FastAPI application for registering network devices and recording an alert when a device changes from online to offline. This is an architecture exercise: probes are simulated and do not contact devices. SQLite stores devices and alerts in `netpulse.db` in the current working directory, so run commands from the project root. Data survives server restarts.
 
+## Independent Django lab
+
+Hands-on 8 lives in [netpulse-django/](./netpulse-django/), inside this same
+Git repository. It is an independent Django application with its own virtual
+environment and SQLite database; it does not share the FastAPI database.
+See its [README](./netpulse-django/README.md) for setup, seeding, tests, and
+Admin instructions. The Django database and virtual environment are ignored
+by Git, so after cloning run its migrations and seed command separately.
+
 ## Setup
 
 Hands-on 3 requires Python 3.11 or newer. From this project directory, create
