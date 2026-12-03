@@ -15,6 +15,8 @@ from app.db.database import Base, get_session
 from app.logging_config import configure_logging, redact_sensitive_fields
 from app.main import api, app
 from app.request_id import RequestTracingMiddleware
+from app.auth import get_current_user
+from app.db.models import UserRow
 
 
 @pytest.fixture
@@ -54,6 +56,7 @@ def test_client(tmp_path: Path) -> Iterator[TestClient]:
 
     api.state.database_engine = test_engine
     api.dependency_overrides[get_session] = override_get_session
+    api.dependency_overrides[get_current_user] = lambda: UserRow(username="test-admin", role="admin", is_active=True)
     try:
         with TestClient(app) as client:
             yield client

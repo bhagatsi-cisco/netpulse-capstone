@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db.database import get_session
 from app.db.models import AlertRow, DeviceRow
 from app.main import api, app
+from app.auth import get_current_user
+from app.db.models import UserRow
 from scripts.seed_demo_alerts import DEMO_MESSAGES, backup_database, cleanup_alerts, seed_alerts
 
 
@@ -26,6 +28,7 @@ def database(tmp_path: Path):
 
     api.state.database_engine = engine
     api.dependency_overrides[get_session] = override
+    api.dependency_overrides[get_current_user] = lambda: UserRow(username="test-admin", role="admin", is_active=True)
     try:
         with TestClient(app) as client:
             yield client, factory, tmp_path / "analytics.db"

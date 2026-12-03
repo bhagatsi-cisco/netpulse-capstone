@@ -5,6 +5,7 @@ from starlette.concurrency import run_in_threadpool
 import structlog
 
 from app.dependencies import get_device_service
+from app.auth import get_current_user, require_admin
 from app.logging_config import safe_device_fields
 from app.models import (
     AlertResponse,
@@ -28,12 +29,13 @@ DEFAULT_PAGE_SIZE = 20
 
 
 def create_devices_router() -> APIRouter:
-    router = APIRouter()
+    router = APIRouter(dependencies=[Depends(get_current_user)])
 
     @router.post(
         "/devices",
         response_model=DeviceResponse,
         status_code=status.HTTP_201_CREATED,
+        dependencies=[Depends(require_admin)],
         responses={
             status.HTTP_409_CONFLICT: {
                 "description": "A device with this device_id already exists."
@@ -95,6 +97,7 @@ def create_devices_router() -> APIRouter:
     @router.patch(
         "/devices/{device_id}/status",
         response_model=DeviceResponse,
+        dependencies=[Depends(require_admin)],
         responses={
             status.HTTP_404_NOT_FOUND: {"description": "Device not found."}
         },

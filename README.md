@@ -2,71 +2,89 @@
 
 A small layered FastAPI application for registering network devices and recording an alert when a device changes from online to offline. This is an architecture exercise: probes are simulated and do not contact devices. SQLite stores devices and alerts in `netpulse.db` in the current working directory, so run commands from the project root. Data survives server restarts.
 
-## Independent Django lab
+## Quick start (macOS)
 
-Hands-on 8 lives in [netpulse-django/](./netpulse-django/), inside this same
-Git repository. It is an independent Django application with its own virtual
-environment and SQLite database; it does not share the FastAPI database.
-See its [README](./netpulse-django/README.md) for setup, seeding, tests, and
-Admin instructions. The Django database and virtual environment are ignored
-by Git, so after cloning run its migrations and seed command separately.
-
-## Setup
-
-Hands-on 3 requires Python 3.11 or newer. From this project directory, create
-and activate a virtual environment (replace `python3.12` with your installed
-Python 3.11+ command if needed):
+Requires Python 3.11 or newer and Node.js/npm. Run these commands from the
+project root. If `.venv-hands-on2` already exists, skip the first command.
 
 ```bash
+cd "/Users/bhagatsi/simplilearn/projects/netpulse-capstone"
 python3.12 -m venv .venv-hands-on2
 source .venv-hands-on2/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-On Windows PowerShell, activate with `.venv-hands-on2\Scripts\Activate.ps1`.
-If the environment already exists, just activate it and install or update
-the dependencies with `python -m pip install -r requirements.txt`. SQLite is
-included with Python; no separate database server is needed.
+If Python 3.12 is not installed, substitute your Python 3.11+ command. SQLite
+is included with Python; no separate database server is needed.
 
-## Run
+Create a private configuration file and open it:
 
 ```bash
+cp -n .env.example .env
+open -e .env
+```
+
+Replace the two placeholders with **different private passwords**, each at
+least 12 characters. For simple `.env` syntax use letters and numbers. Save
+the file; never share or commit it. The optional JWT key can be left unset:
+the application creates a private `.jwt_secret` file automatically.
+
+In the first terminal, create the demo accounts and start the API:
+
+```bash
+python -m scripts.seed_users
+python -m scripts.seed_users
 python -m uvicorn app.main:app --reload
 ```
 
-Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for Swagger UI or [http://127.0.0.1:8000/openapi.json](http://127.0.0.1:8000/openapi.json) for the generated API contract. Stop the server with Ctrl+C.
-On startup the app creates the tables and `netpulse.db` if they do not
-already exist. The database is ignored by Git; do not submit it.
+The second seed run skips existing users; changing `.env` later does **not**
+reset their passwords. The usernames are `admin` and `viewer`. The database
+and signing secret are local, ignored by Git, and must not be shared. Existing
+devices and alerts are preserved. Stop the server with Ctrl+C.
 
-## Test
-
-From the project directory, with the virtual environment active:
+Open a second terminal:
 
 ```bash
+cd "/Users/bhagatsi/simplilearn/projects/netpulse-capstone/frontend"
+npm install
+npm run dev
+```
+
+Open [http://localhost:5173/](http://localhost:5173/) or the URL Vite prints.
+Log in with `admin` and the admin password you chose to add devices and change
+their status; `viewer` can read inventory and analytics but cannot change
+them. Logging out, refreshing, or token expiry requires signing in again.
+Vite forwards `/auth`, `/devices`, and `/analytics` to port 8000.
+
+To test the API interactively, open [Swagger UI](http://127.0.0.1:8000/docs),
+run `POST /auth/login` with your username and password, copy `access_token`,
+and click **Authorize** to enter it. Do not share the token. Health and API
+documentation are public; device, alert and analytics endpoints require a
+valid token. Admin rights are required for writes.
+
+## Verify
+
+From the project root (the servers need not be running):
+
+```bash
+source .venv-hands-on2/bin/activate
 python -m pytest -q
+npm --prefix frontend run build
 ```
 
-Tests do not need a running server. The original service tests use fresh
-in-memory repositories; SQLite tests use isolated temporary files and do not
-modify the live `netpulse.db`.
+Tests use isolated databases. See [SECURITY_ASSESSMENT.md](./SECURITY_ASSESSMENT.md)
+for security safeguards and limitations. This is a local learning project, not
+a production deployment.
 
-Run the independent I/O demonstration from the project directory:
+## Independent Django lab
 
-```bash
-python -m examples.async_probe_demo
-python -m examples.sqlite_crud_demo
-```
-
-It prints three simulated results for both sequential and concurrent waits.
-The concurrent run normally takes about 0.2 seconds versus 0.6 seconds for
-the sequential run; actual timings vary.
-The CRUD demo uses its own temporary database to demonstrate create, read,
-update and delete. There is no public delete endpoint, and the demo never
-deletes application data.
+Hands-on 8 is in [netpulse-django/](./netpulse-django/) in the same Git
+repository. It has a separate environment and database. For setup, login and
+tests, follow its [README](./netpulse-django/README.md).
 
 ## Try the full workflow in Swagger
 
-1. The exact counts below assume an empty database. Existing records persist:
+1. Sign in as `admin` in Swagger as described above. The exact counts below assume an empty database. Existing records persist:
    use fresh IDs and adjust the expected counts if you already have data. Do
    not delete the database unless you know its contents are disposable.
 2. In `POST /devices`, register:
@@ -206,8 +224,8 @@ second run inserts zero devices and reports all existing demo rows as skipped.
 The React + TypeScript + Vite dashboard is in `frontend/` inside this repository.
 It fetches `/devices` on page load and displays total, online and offline counts
 plus the inventory table. Loading, empty and error states are included. There
-is now an Add Device dialog and server-backed search/status/type filtering from
-Hands-on 6. Pagination controls and status editing are not included.
+is an admin-only Add Device dialog and status editing, and server-backed
+search/status/type filtering. Pagination controls are not included.
 
 Start FastAPI from the project root in one terminal:
 
@@ -225,7 +243,7 @@ npm run build
 npm run dev
 ```
 
-Open the URL printed by Vite, normally `http://127.0.0.1:5173/`. Its `/devices`
+Open the URL printed by Vite, normally `http://127.0.0.1:5173/`. Its `/auth`, `/devices`
 and `/analytics` proxies forward requests to FastAPI at `http://127.0.0.1:8000`, preserving the
 existing endpoint and request-ID headers without needing CORS changes.
 
@@ -240,7 +258,7 @@ On PowerShell use `$env:NETPULSE_API_TARGET="http://127.0.0.1:8001"` before
 `npm run dev`. Vite automatically selects another port if 5173 is occupied.
 Use the URLs printed by both servers. `NETPULSE_API_TARGET` is a server-only
 proxy setting, not a credential. The proxy is for development; a production
-host must forward `/devices` and `/analytics` to FastAPI separately.
+host must forward `/auth`, `/devices` and `/analytics` to FastAPI separately.
 
 Commit `frontend/` source, configuration and `package-lock.json` with the
 backend. `node_modules/`, `dist/`, virtual environments, `.env` files and the
@@ -252,7 +270,7 @@ See `evidence/hands-on-5/README.md` for the verified lab results and screenshots
 
 ## Device management walkthrough
 
-1. Select **Add Device**. Enter a non-blank device ID and name, select Router,
+1. Sign in as `admin` and select **Add Device**. Enter a non-blank device ID and name, select Router,
    Switch or Server, and enter an IPv4 address. Initial status defaults to
    Online; Offline is also supported by the existing creation schema.
 2. Submit the form. It sends `POST /devices` through the Vite proxy. On success,
@@ -267,14 +285,13 @@ See `evidence/hands-on-5/README.md` for the verified lab results and screenshots
 5. Choose Status and Device Type filters independently or combine them with
    search. Clear Filters resets all three controls. Empty results are explicit.
 6. Total, Online and Offline cards always describe the full inventory, never
-   just the filtered table. Refresh the browser to confirm SQLite persistence.
+   just the filtered table. Use the status button to toggle a device. Refresh
+   the browser and sign in again to confirm SQLite persistence.
 
 The backend requires `device_id`, `name`, `device_type`, and `ip_address`;
 `status` defaults to `online`. IDs are strings supplied by the caller, including
 UUID-style values. Required names and IDs cannot be empty or whitespace-only.
-Existing identifiers are not rewritten. The only Hands-on 6 backend fix was
-this missing required-field validation; endpoints and database schema remain
-unchanged.
+Existing identifiers are not rewritten.
 
 See `evidence/hands-on-6/README.md` for verification results and screenshots.
 

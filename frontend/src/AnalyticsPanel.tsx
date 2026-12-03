@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react';
 import { getAnalytics } from './api/analytics';
 import type { Analytics } from './api/analytics';
+import { useAuth } from './AuthContext';
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: Analytics };
 
 export function AnalyticsPanel({ revision }: { revision: number }) {
   const [state, setState] = useState<State>({ status: 'loading' });
+  const { apiFetch } = useAuth();
   useEffect(() => {
     const controller = new AbortController();
     setState({ status: 'loading' });
-    getAnalytics(controller.signal).then((data) => {
+    getAnalytics(apiFetch, controller.signal).then((data) => {
       if (!controller.signal.aborted) setState({ status: 'ready', data });
     }).catch(() => {
       if (!controller.signal.aborted) setState({ status: 'error' });
     });
     return () => controller.abort();
-  }, [revision]);
+  }, [revision, apiFetch]);
 
   if (state.status === 'loading') return <p className="state-message" role="status">Loading analytics...</p>;
   if (state.status === 'error') return <p className="state-message error" role="alert">Analytics are unavailable. Please try again later.</p>;

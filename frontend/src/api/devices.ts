@@ -42,21 +42,21 @@ async function readResponse(response: Response): Promise<unknown> {
 }
 
 export async function getDevices(
-  signal: AbortSignal, filters: DeviceFilters = {},
+  apiFetch: ApiFetch, signal: AbortSignal, filters: DeviceFilters = {},
 ): Promise<Device[]> {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (value) params.set(key, value);
   }
   const query = params.toString();
-  const response = await fetch(`/devices${query ? `?${query}` : ''}`, { signal });
+  const response = await apiFetch(`/devices${query ? `?${query}` : ''}`, { signal });
   const data = await readResponse(response);
   if (!Array.isArray(data) || !data.every(isDevice)) throw new Error('Invalid device response.');
   return data;
 }
 
-export async function registerDevice(device: Device, signal: AbortSignal): Promise<Device> {
-  const response = await fetch('/devices', {
+export async function registerDevice(apiFetch: ApiFetch, device: Device, signal: AbortSignal): Promise<Device> {
+  const response = await apiFetch('/devices', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(device),
@@ -66,3 +66,15 @@ export async function registerDevice(device: Device, signal: AbortSignal): Promi
   if (!isDevice(data)) throw new Error('Invalid registration response.');
   return data;
 }
+
+export async function updateDeviceStatus(apiFetch: ApiFetch, device: Device): Promise<Device> {
+  const response = await apiFetch(`/devices/${encodeURIComponent(device.device_id)}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: device.status === 'online' ? 'offline' : 'online' }),
+  });
+  const data = await readResponse(response);
+  if (!isDevice(data)) throw new Error('Invalid status response.');
+  return data;
+}
+import type { ApiFetch } from '../AuthContext';

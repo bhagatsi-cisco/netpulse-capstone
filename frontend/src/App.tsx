@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Activity, CircleCheck, CircleAlert, Network, Router, Server, Workflow, Plus, Search, X } from 'lucide-react';
 import { AddDeviceDialog } from './AddDeviceDialog';
 import { AnalyticsPanel } from './AnalyticsPanel';
-import { getDevices } from './api/devices';
+import { getDevices, updateDeviceStatus } from './api/devices';
 import type { Device } from './api/devices';
+import { useAuth } from './AuthContext';
+import { LoginPage } from './LoginPage';
 
 type InventoryState =
   | { status: 'loading' }
@@ -13,11 +15,19 @@ type InventoryState =
 const typeIcons = { router: Router, switch: Workflow, server: Server };
 
 export function App() {
+  const { user } = useAuth();
+  return user ? <Dashboard /> : <LoginPage />;
+}
+
+function Dashboard() {
+  const { user, logout, apiFetch } = useAuth();
   const [inventory, setInventory] = useState<InventoryState>({ status: 'loading' });
   const [fullInventory, setFullInventory] = useState<InventoryState>({ status: 'loading' });
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
+  const [statusError, setStatusError] = useState('');
+  const [pendingDevice, setPendingDevice] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<Device['status'] | ''>('');
@@ -33,7 +43,7 @@ export function App() {
     setFullInventory({ status: 'loading' });
     async function loadInventory() {
       try {
-        const data = await getDevices(controller.signal);
+        const data = await getDevices(apiFetch, controller.signal);
         if (!controller.signal.aborted) setFullInventory({ status: 'ready', devices: data });
       } catch {
         if (!controller.signal.aborted) setFullInventory({ status: 'error' });
@@ -41,14 +51,14 @@ export function App() {
     }
     void loadInventory();
     return () => controller.abort();
-  }, [revision]);
+  }, [revision, apiFetch]);
 
   useEffect(() => {
     const controller = new AbortController();
     setInventory({ status: 'loading' });
     async function loadFilteredInventory() {
       try {
-        const data = await getDevices(controller.signal, {
+        const data = await getDevices(apiFetch, controller.signal, {
           search: debouncedSearch,
           status: statusFilter,
           device_type: typeFilter,
@@ -60,7 +70,20 @@ export function App() {
     }
     void loadFilteredInventory();
     return () => controller.abort();
-  }, [debouncedSearch, statusFilter, typeFilter, revision]);
+  }, [debouncedSearch, statusFilter, typeFilter, revision, apiFetch]);
+
+  async function changeStatus(device: Device) {
+    setPendingDevice(device.device_id);
+    setStatusError('');
+    try {
+      await updateDeviceStatus(apiFetch, device);
+      setRevision((current) => current + 1);
+    } catch (error) {
+      setStatusError(error instanceof Error ? error.message : 'Unable to update device status.');
+    } finally {
+      setPendingDevice(null);
+    }
+  }
 
   const devices = inventory.status === 'ready' ? inventory.devices : [];
   const allDevices = fullInventory.status === 'ready' ? fullInventory.devices : [];
@@ -78,15 +101,16 @@ export function App() {
       <header className="app-header">
         <div className="header-inner">
           <div className="brand"><Activity aria-hidden="true" /><span>NetPulse</span></div>
-          <span className="header-label">Network Operations</span>
+          <div className="account-info"><span>{user?.username} · {user?.role}</span><button type="button" className="secondary-button" onClick={logout}>Logout</button></div>
         </div>
       </header>
       <main aria-busy={inventory.status === 'loading'}>
         <div className="page-heading">
           <div><p className="eyebrow">NETWORK / INVENTORY</p><h1>Device Overview</h1></div>
-          <button type="button" className="primary-button" onClick={() => setRegistrationOpen(true)}><Plus size={16} aria-hidden="true" />Add Device</button>
+          {user?.role === 'admin' && <button type="button" className="primary-button" onClick={() => setRegistrationOpen(true)}><Plus size={16} aria-hidden="true" />Add Device</button>}
         </div>
         {notice && <p className="success-notice" role="status"><CircleCheck size={17} aria-hidden="true" />{notice}</p>}
+        {statusError && <p className="form-error" role="alert">{statusError}</p>}
         <section className="metrics" aria-label="Device summary">
           {metrics.map(({ label, count, Icon, tone }) => (
             <article className={`metric ${tone}`} key={label}>
@@ -135,7 +159,7 @@ export function App() {
             <div className="table-scroll" tabIndex={0} role="region" aria-label="Device inventory table">
               <table>
                 <caption className="sr-only">Registered devices and their current status</caption>
-                <thead><tr><th scope="col">Device ID</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">IP Address</th><th scope="col">Status</th></tr></thead>
+                <thead><tr><th scope="col">Device ID</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">IP Address</th><th scope="col">Status</th>{user?.role === 'admin' && <th scope="col">Action</th>}</tr></thead>
                 <tbody>
                   {devices.map((device) => {
                     const TypeIcon = typeIcons[device.device_type];
@@ -146,6 +170,7 @@ export function App() {
                         <td><span className="device-type"><TypeIcon size={16} aria-hidden="true" />{device.device_type}</span></td>
                         <td className="ip-address">{device.ip_address}</td>
                         <td><span className={`status ${device.status}`}><span className="status-dot" aria-hidden="true" />{device.status}</span></td>
+                        {user?.role === 'admin' && <td><button className="secondary-button" type="button" disabled={pendingDevice !== null} onClick={() => void changeStatus(device)}>Set {device.status === 'online' ? 'offline' : 'online'}</button></td>}
                       </tr>
                     );
                   })}

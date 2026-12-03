@@ -3,11 +3,13 @@ import type { FormEvent } from 'react';
 import { LoaderCircle, Plus, X } from 'lucide-react';
 import { registerDevice } from './api/devices';
 import type { Device } from './api/devices';
+import { useAuth } from './AuthContext';
 
 type Props = { onClose: () => void; onRegistered: (device: Device) => void };
 type FieldErrors = Partial<Record<keyof Device, string>>;
 
 export function AddDeviceDialog({ onClose, onRegistered }: Props) {
+  const { apiFetch } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const [device, setDevice] = useState<Device>({
@@ -51,7 +53,7 @@ export function AddDeviceDialog({ onClose, onRegistered }: Props) {
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
-      const registered = await registerDevice(payload, controller.signal);
+      const registered = await registerDevice(apiFetch, payload, controller.signal);
       if (!controller.signal.aborted) onRegistered(registered);
     } catch (error) {
       if (!controller.signal.aborted) {

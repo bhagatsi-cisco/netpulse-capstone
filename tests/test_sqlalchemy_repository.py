@@ -10,7 +10,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import database
-from app.main import app
+from app.main import api, app
+from app.auth import get_current_user
+from app.db.models import UserRow
 from app.models import DeviceCreate, DeviceStatus, DeviceType
 from app.repositories.sqlalchemy_device_repository import SQLAlchemyDeviceRepository
 from app.services.device_service import (
@@ -141,6 +143,10 @@ def test_commit_failure_returns_error_before_success_response(
 
     monkeypatch.setattr(
         database, "SessionLocal", sessionmaker(bind=engine, class_=FailingCommitSession)
+    )
+    monkeypatch.setitem(
+        api.dependency_overrides, get_current_user,
+        lambda: UserRow(username="test-admin", role="admin", is_active=True),
     )
     messages = []
     body = json.dumps({"status": "offline"}).encode()

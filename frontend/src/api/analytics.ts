@@ -1,4 +1,5 @@
 import type { Device } from './devices';
+import type { ApiFetch } from '../AuthContext';
 
 type AlertCount = { device_id: string; name: string; alert_count: number };
 type LatestAlert = { id: number; device_id: string; name: string; message: string; timestamp: string };
@@ -41,8 +42,8 @@ function isAnalytics(value: unknown): value is Analytics {
       && typeof row.timestamp === 'string');
 }
 
-export async function getAnalytics(signal: AbortSignal): Promise<Analytics> {
-  const response = await fetch('/analytics/devices', { signal });
+export async function getAnalytics(apiFetch: ApiFetch, signal: AbortSignal): Promise<Analytics> {
+  const response = await apiFetch('/analytics/devices', { signal });
   if (!response.ok) throw new Error(`Analytics request failed (HTTP ${response.status}).`);
   const data: unknown = await response.json();
   if (!isAnalytics(data)) throw new Error('Invalid analytics response.');

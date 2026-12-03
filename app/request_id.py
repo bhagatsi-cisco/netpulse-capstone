@@ -51,6 +51,13 @@ class RequestTracingMiddleware:
                     if name.lower() != b"x-request-id"
                 ]
                 headers.append((b"x-request-id", request_id.encode("ascii")))
+                for name, value in (
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"x-frame-options", b"DENY"),
+                    (b"referrer-policy", b"strict-origin-when-cross-origin"),
+                ):
+                    if not any(key.lower() == name for key, _ in headers):
+                        headers.append((name, value))
                 message["headers"] = headers
             await send(message)
 
