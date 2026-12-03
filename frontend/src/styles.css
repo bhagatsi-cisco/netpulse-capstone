@@ -31,6 +31,19 @@ h1 { font-size: 28px; line-height: 1.25; font-weight: 600; margin: 0; }
 .metric.online svg { color: var(--green); }
 .metric.offline svg { color: #a96712; }
 .metric-count { font-size: 36px; line-height: 1; font-weight: 600; margin: 18px 0 0; min-height: 36px; font-variant-numeric: tabular-nums; }
+.analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 32px; }
+.analytics-card { padding: 22px; background: #fff; border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
+.analytics-card h2 { margin: 0 0 16px; font-size: 19px; }
+.analytics-card h3 { margin: 20px 0 8px; font-size: 14px; }
+.analytics-card p, .analytics-card li { color: #515e57; font-size: 13px; overflow-wrap: anywhere; }
+.analytics-type { margin: 16px 0; }
+.analytics-type-label { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; text-transform: capitalize; }
+.analytics-bar { display: flex; height: 12px; margin-top: 8px; background: #edf0ee; border-radius: 6px; overflow: hidden; }
+.analytics-online { background: var(--green); }
+.analytics-offline { background: #bd781a; }
+.latest-alerts { padding-left: 20px; }
+.latest-alerts li { margin-bottom: 12px; }
+.analytics-note { color: var(--muted); }
 .inventory { border-top: 1px solid var(--border); }
 .inventory-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 22px 0 16px; }
 .inventory-heading h2 { font-size: 19px; font-weight: 600; margin: 0; }
@@ -102,6 +115,8 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
   .inventory-label { display: none; }
   h1 { font-size: 25px; }
   .metrics { gap: 8px; }
+  .analytics-grid { grid-template-columns: 1fr; }
+  .analytics-card table { min-width: 0; }
   .metric { padding: 14px 10px; }
   .metric-label { align-items: flex-start; }
   .metric-label h2 { font-size: 12px; }

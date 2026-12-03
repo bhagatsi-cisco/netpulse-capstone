@@ -9,6 +9,7 @@ from app.db.database import Base, engine
 from app.db import models as db_models  # Registers ORM tables in Base.metadata.
 from app.logging_config import configure_logging, safe_device_fields
 from app.routes.devices import create_devices_router
+from app.routes.analytics import router as analytics_router
 from app.request_id import RequestTracingMiddleware
 from app.services.device_service import DeviceAlreadyExistsError, DeviceNotFoundError
 
@@ -22,6 +23,7 @@ async def lifespan(api: FastAPI) -> AsyncIterator[None]:
 
 api = FastAPI(title="NetPulse Network Monitoring API", lifespan=lifespan)
 api.include_router(create_devices_router())
+api.include_router(analytics_router)
 logger = structlog.get_logger("netpulse")
 
 

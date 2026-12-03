@@ -217,7 +217,7 @@ npm run dev
 ```
 
 Open the URL printed by Vite, normally `http://127.0.0.1:5173/`. Its `/devices`
-proxy forwards requests to FastAPI at `http://127.0.0.1:8000`, preserving the
+and `/analytics` proxies forward requests to FastAPI at `http://127.0.0.1:8000`, preserving the
 existing endpoint and request-ID headers without needing CORS changes.
 
 If another application occupies port 8000, start FastAPI with `--port 8001`
@@ -231,7 +231,7 @@ On PowerShell use `$env:NETPULSE_API_TARGET="http://127.0.0.1:8001"` before
 `npm run dev`. Vite automatically selects another port if 5173 is occupied.
 Use the URLs printed by both servers. `NETPULSE_API_TARGET` is a server-only
 proxy setting, not a credential. The proxy is for development; a production
-host must forward `/devices` to FastAPI separately.
+host must forward `/devices` and `/analytics` to FastAPI separately.
 
 Commit `frontend/` source, configuration and `package-lock.json` with the
 backend. `node_modules/`, `dist/`, virtual environments, `.env` files and the
@@ -268,6 +268,53 @@ this missing required-field validation; endpoints and database schema remain
 unchanged.
 
 See `evidence/hands-on-6/README.md` for verification results and screenshots.
+
+## Device and alert analytics (Hands-on 7)
+
+`GET /analytics/devices` supplies full-inventory device totals and type/status
+counts, total alerts, alert counts for every device (including zero), devices
+with more than one alert, and the most recent alert per device, limited to ten
+devices. Total alerts includes any orphaned alert rows; device-based joins only
+include alerts whose `device_id` matches an existing device. SQLite stores
+timestamps without timezone information; existing alert timestamps are UTC.
+
+The dashboard fetches this endpoint separately from the filtered inventory.
+Its device bars and alert sections use the API response, and refresh after a
+device is registered. Search and filters affect only the inventory table.
+
+To demonstrate repeat alerts using existing devices:
+
+```bash
+python scripts/seed_demo_alerts.py
+python scripts/seed_demo_alerts.py
+```
+
+Every invocation first creates a consistent SQLite backup next to
+`netpulse.db` and prints its path. Four clearly marked demo alerts are inserted
+only once; the second run reports four skipped. At least three existing
+devices are required. No device or existing alert is changed. To remove only
+the four marked demo messages (this also creates a backup first), run:
+
+```bash
+python scripts/seed_demo_alerts.py --cleanup
+```
+
+The database and its backups are ignored by Git and should not be submitted.
+To restore a backup, first stop the server and preserve the current database
+separately; then copy the chosen backup to `netpulse.db` explicitly. Restoring
+replaces all data with the backup snapshot.
+
+The analytics repository uses `COUNT` and `GROUP BY` for type/status totals,
+a `LEFT OUTER JOIN` for zero-alert devices, an `INNER JOIN` with `HAVING` for
+repeated alerts, and a window-function subquery with `ORDER BY` to find the
+latest alert per device. On the current small database, `EXPLAIN QUERY PLAN`
+for the outer join scanned the device primary-key index and used SQLite's
+automatic covering index on `alerts.device_id`; no permanent index was added
+without evidence of a benefit for this small lab. The repeated-alert query
+scanned alerts and used the device primary-key index plus a temporary grouping
+tree; the latest-alert window query scanned alerts and used a temporary sort.
+At this scale, an index's write and storage costs are not justified by a
+measured performance problem.
 
 ## Python runtime
 

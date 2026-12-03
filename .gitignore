@@ -7,6 +7,8 @@ netpulse.db
 netpulse.db-journal
 netpulse.db-shm
 netpulse.db-wal
+netpulse.db.backup-*
+NetPulse_HandsOn07_Source.zip
 frontend/node_modules/
 frontend/dist/
 *.tsbuildinfo

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Activity, CircleCheck, CircleAlert, Network, Router, Server, Workflow, Plus, Search, X } from 'lucide-react';
 import { AddDeviceDialog } from './AddDeviceDialog';
+import { AnalyticsPanel } from './AnalyticsPanel';
 import { getDevices } from './api/devices';
 import type { Device } from './api/devices';
 
@@ -95,6 +96,7 @@ export function App() {
           ))}
         </section>
         {fullInventory.status === 'error' && <p className="form-error" role="alert">Full inventory counts are unavailable.</p>}
+        <AnalyticsPanel revision={revision} />
         <section className="inventory" aria-labelledby="inventory-title">
           <div className="inventory-heading">
             <h2 id="inventory-title">Device Inventory</h2>
